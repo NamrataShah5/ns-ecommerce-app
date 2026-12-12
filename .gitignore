@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Frontend (later)
+node_modules/
+.next/
+
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
