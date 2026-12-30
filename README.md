@@ -37,13 +37,16 @@ From `backend/`:
 uv run pytest
 ```
 
-The tests don't need Docker.
+The tests need PostgreSQL running (see below). They use a separate database, `ecommerce_test`, which they create and empty themselves, so they never touch your local data.
 
 ## Run the app
 
 From `backend/`:
 
+Start PostgreSQL first (see below), then bring the database up to date and start the app:
+
 ```bash
+uv run alembic upgrade head
 uv run uvicorn app.main:app --reload
 ```
 
@@ -54,9 +57,35 @@ Then open:
 
 Press Ctrl+C to stop the app.
 
+## Change the database
+
+The tables are created by Alembic migrations in `backend/migrations/versions/`. After changing a model, from `backend/`:
+
+```bash
+uv run alembic revision --autogenerate -m "describe the change"   # then read the new file
+uv run alembic upgrade head
+```
+
+## Log in (fake, for now)
+
+Until AWS Cognito is added, you say who you are with two headers:
+
+- `X-User-Id`: any id, such as `alice`
+- `X-User-Role`: `customer`, `business_owner` or `platform_admin`
+
+For example:
+
+```bash
+curl -X POST localhost:8000/stores \
+  -H "X-User-Id: alice" -H "X-User-Role: business_owner" \
+  -H "Content-Type: application/json" -d '{"name": "Corner Shop"}'
+```
+
+This is turned off when `APP_ENV=production`. All of it lives in `get_current_user` in `backend/app/auth.py`, so moving to Cognito means changing that one function.
+
 ## Run PostgreSQL and Redis
 
-The app doesn't use these yet, so this step is optional for now. From the repo root:
+The app uses PostgreSQL; Redis isn't used yet. From the repo root:
 
 ```bash
 docker compose up -d --wait   # start
