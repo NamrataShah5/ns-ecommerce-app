@@ -1,92 +1,59 @@
 import pytest
-from sqlalchemy import text
 
-from app.db import SessionLocal
-from tests.conftest import login
-
-ALICE = login("alice", "business_owner")
-BOB = login("bob", "business_owner")
-
-
-def create_store(client, name, description=None, headers=ALICE):
-    response = client.post(
-        "/stores", json={"name": name, "description": description}, headers=headers
-    )
-    assert response.status_code == 201
-    return response.json()["id"]
-
-
-def set_status(store_id, status):
-    with SessionLocal() as session:
-        session.execute(
-            text("UPDATE stores SET status = :status WHERE id = :id"),
-            {"status": status, "id": store_id},
-        )
-        session.commit()
-
-
-def search(client, q, **params):
-    response = client.get("/stores/search", params={"q": q, **params})
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
-def names(page):
-    return [store["name"] for store in page["items"]]
-
+from tests.helpers import ALICE, BOB, create_store_id, names, search, set_status
 
 # --- What it finds ---
 
 
 def test_finds_by_word_in_name(client):
-    create_store(client, "Alice's Pet Shop")
-    create_store(client, "Corner Bakery")
+    create_store_id(client, "Alice's Pet Shop")
+    create_store_id(client, "Corner Bakery")
 
     assert names(search(client, "pet")) == ["Alice's Pet Shop"]
 
 
 def test_finds_by_word_in_description(client):
-    create_store(client, "Alice's Shop", "Collars and toys for dogs")
+    create_store_id(client, "Alice's Shop", "Collars and toys for dogs")
 
     assert names(search(client, "collars")) == ["Alice's Shop"]
 
 
 def test_finds_other_forms_of_a_word(client):
-    create_store(client, "Alice's Pet Shop")
+    create_store_id(client, "Alice's Pet Shop")
 
     assert names(search(client, "pets")) == ["Alice's Pet Shop"]
 
 
 @pytest.mark.parametrize("typo", ["peet", "alise"])
 def test_finds_name_with_a_typo(client, typo):
-    create_store(client, "Alice's Pet Shop")
+    create_store_id(client, "Alice's Pet Shop")
 
     assert names(search(client, typo)) == ["Alice's Pet Shop"]
 
 
 @pytest.mark.parametrize("partial", ["alic", "pet sh"])
 def test_finds_name_from_part_of_a_word(client, partial):
-    create_store(client, "Alice's Pet Shop")
+    create_store_id(client, "Alice's Pet Shop")
 
     assert names(search(client, partial)) == ["Alice's Pet Shop"]
 
 
 def test_name_match_ranks_above_description_match(client):
-    create_store(client, "Toy Corner", "Things for children", headers=BOB)
-    create_store(client, "Alice's Shop", "We also sell toys")
+    create_store_id(client, "Toy Corner", "Things for children", headers=BOB)
+    create_store_id(client, "Alice's Shop", "We also sell toys")
 
     assert names(search(client, "toy")) == ["Toy Corner", "Alice's Shop"]
 
 
 def test_does_not_find_weak_matches(client):
-    create_store(client, "Alice's Pet Shop")
+    create_store_id(client, "Alice's Pet Shop")
 
     assert names(search(client, "pt")) == []
     assert names(search(client, "xyz")) == []
 
 
 def test_finds_new_name_after_edit(client):
-    store_id = create_store(client, "Old Name")
+    store_id = create_store_id(client, "Old Name")
     client.patch(f"/stores/{store_id}", json={"name": "Garden Centre"}, headers=ALICE)
 
     assert names(search(client, "garden")) == ["Garden Centre"]
@@ -98,8 +65,8 @@ def test_finds_new_name_after_edit(client):
 
 @pytest.mark.parametrize("status", ["pending_verification", "rejected"])
 def test_hides_stores_that_are_not_verified(client, status):
-    visible = create_store(client, "Pet Palace")
-    hidden = create_store(client, "Pet Paradise")
+    visible = create_store_id(client, "Pet Palace")
+    hidden = create_store_id(client, "Pet Paradise")
     set_status(hidden, status)
 
     results = search(client, "pet")["items"]
@@ -108,7 +75,7 @@ def test_hides_stores_that_are_not_verified(client, status):
 
 
 def test_search_needs_no_login(client):
-    create_store(client, "Pet Palace")
+    create_store_id(client, "Pet Palace")
 
     response = client.get("/stores/search", params={"q": "pet"})  # no headers
 
@@ -120,7 +87,7 @@ def test_search_needs_no_login(client):
 
 def test_result_is_a_short_summary(client):
     long_text = "Lovely things. " * 50
-    store_id = create_store(client, "Pet Palace", long_text)
+    store_id = create_store_id(client, "Pet Palace", long_text)
 
     result = search(client, "pet")["items"][0]
 
@@ -132,7 +99,7 @@ def test_result_is_a_short_summary(client):
 
 def test_pages_through_results(client):
     for i in range(5):
-        create_store(client, f"Pet Shop {i}")
+        create_store_id(client, f"Pet Shop {i}")
 
     first = search(client, "pet", limit=2)
     second = search(client, "pet", limit=2, offset=2)
@@ -147,7 +114,7 @@ def test_pages_through_results(client):
 
 def test_twenty_results_per_page_by_default(client):
     for i in range(21):
-        create_store(client, f"Pet Shop {i}")
+        create_store_id(client, f"Pet Shop {i}")
 
     page = search(client, "pet")
 

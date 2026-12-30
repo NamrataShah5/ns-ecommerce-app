@@ -2,28 +2,20 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
-from app.modules.stores.models import Store
-from tests.conftest import login
-
-ALICE = login("alice", "business_owner")
-BOB = login("bob", "business_owner")
-CUSTOMER = login("carol", "customer")
-ADMIN = login("admin-1", "platform_admin")
-
-
-def count_stores() -> int:
-    with SessionLocal() as session:
-        return session.scalar(select(func.count()).select_from(Store))
-
-
-def create_store(client, headers=ALICE, **body):
-    body = {"name": "Alice's Shop", "description": "Handmade things"} | body
-    return client.post("/stores", json=body, headers=headers)
-
+from tests.helpers import (
+    ADMIN,
+    ALICE,
+    BOB,
+    CUSTOMER,
+    count_stores,
+    create_store,
+    login,
+    set_status,
+)
 
 # --- Creating a store ---
 
@@ -291,12 +283,7 @@ def test_owner_cannot_change_status(client):
 def test_database_accepts_the_three_statuses(client, status):
     store_id = create_store(client).json()["id"]
 
-    with SessionLocal() as session:
-        session.execute(
-            text("UPDATE stores SET status = :status WHERE id = :id"),
-            {"status": status, "id": store_id},
-        )
-        session.commit()
+    set_status(store_id, status)
 
     assert client.get(f"/stores/{store_id}").json()["status"] == status
 

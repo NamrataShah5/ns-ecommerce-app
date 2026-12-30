@@ -50,8 +50,3 @@ def empty_tables(database):
 @pytest.fixture
 def client():
     return TestClient(app)
-
-
-def login(user_id: str, role: str) -> dict:
-    """The headers the fake login reads."""
-    return {"X-User-Id": user_id, "X-User-Role": role}
